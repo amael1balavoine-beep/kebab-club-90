@@ -26,6 +26,7 @@ function App() {
   const [pseudo, setPseudo] = useState('')
   const [code, setCode] = useState('')
   const [member, setMember] = useState('')
+  const [memberId, setMemberId] = useState('')
   const [kebabs, setKebabs] = useState<Kebab[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -112,66 +113,50 @@ function App() {
     (a, b) => average(b.ratings) - average(a.ratings)
   )
 
-  const login = () => {
-    if (!pseudo.trim() || !code.trim()) {
+  const login = async () => {
+    if (!pseudo.trim() || !code.trim() || !supabase) {
       setNotice('Remplis ton pseudo et le code secret.')
       return
     }
 
-    setMember(pseudo.trim())
+    const { data, error } = await supabase.rpc('login_member', {
+      p_pseudo: pseudo.trim(),
+      p_code: code.trim(),
+    })
+
+    if (error || !data || data.length === 0) {
+      setNotice(error?.message || 'Code secret du club incorrect.')
+      return
+    }
+
+    setMemberId(data[0].member_id)
+    setMember(data[0].member_pseudo)
     setNotice('Bienvenue au Kebab Club 90 !')
     setPage('home')
   }
 
   const submitRating = async () => {
-    if (!selected || !member || !supabase) return
+    if (!selected || !memberId || !supabase) return
 
     setSaving(true)
 
-    try {
-      // 1. Créer l'avis dans la table reviews
-      const { data: reviewData, error: reviewError } = await supabase
-        .from('reviews')
-        .insert({
-          kebab_id: selected.id,
-          status: 'published',
-        })
-        .select('id')
-        .single()
+    const { error } = await supabase.rpc('submit_kebab_review', {
+      p_member_id: memberId,
+      p_kebab_id: selected.id,
+      p_scores: ratings,
+      p_comment: null,
+    })
 
-      if (reviewError || !reviewData) {
-        setNotice(`Erreur lors de l'enregistrement de l'avis : ${reviewError?.message || 'inconnue'}`)
-        setSaving(false)
-        return
-      }
-
-      // 2. Créer les 7 notes dans la table ratings
-      const ratingRows = ratings.map((score, index) => ({
-        review_id: reviewData.id,
-        criterion_id: index + 1,
-        score,
-      }))
-
-      const { error: ratingsError } = await supabase
-        .from('ratings')
-        .insert(ratingRows)
-
-      if (ratingsError) {
-        setNotice(`Avis créé mais erreur sur les notes : ${ratingsError.message}`)
-        setSaving(false)
-        return
-      }
-
-      // 3. Recharger les vraies moyennes depuis Supabase
-      await loadKebabs(selected.id)
-
-      setNotice('Merci ! Ta note a bien été enregistrée dans le classement 🌯')
-      setPage('detail')
-    } catch {
-      setNotice('Une erreur inattendue est survenue.')
-    } finally {
+    if (error) {
+      setNotice(`Erreur lors de l'enregistrement : ${error.message}`)
       setSaving(false)
+      return
     }
+
+    await loadKebabs(selected.id)
+    setNotice('Merci ! Ta note a bien été enregistrée dans le classement 🌯')
+    setPage('detail')
+    setSaving(false)
   }
 
   return (
