@@ -1,34 +1,57 @@
+
 import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
 import './App.css'
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [page, setPage] = useState('home')
+  const [pseudo, setPseudo] = useState('')
+  const [code, setCode] = useState('')
 
   return (
-    <>
-      <div>
-        <a href="https://vitejs.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
+    <main className="app">
+      <nav className="navbar">
+        <h2>🌯 KEBAB CLUB <span>90</span></h2>
+        <button onClick={() => setPage('login')}>Connexion</button>
+      </nav>
+
+      <section className="hero">
+        <p className="tag">🔥 LE CLUB DES GOURMANDS DU 90</p>
+        <h1>QUI FAIT LE<br />
+          <span>MEILLEUR KEBAB</span><br />
+          DE BELFORT ?
+        </h1>
+        <p>Goûte. Note. Classe. Recommence.</p>
+        <button className="orange" onClick={() => setPage('login')}>
+          REJOINDRE LE CLUB →
         </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
+      </section>
+
+      {page === 'login' && (
+        <section className="login">
+          <h2>Bienvenue au club 🌯</h2>
+          <input placeholder="Ton pseudo"
+            value={pseudo}
+            onChange={e => setPseudo(e.target.value)} />
+          <input placeholder="Code secret du club"
+            value={code}
+            onChange={e => setCode(e.target.value)} />
+          <button className="orange" onClick={() =>
+            alert('Inscription à connecter prochainement !')
+          }>
+            REJOINDRE LE CLUB
+          </button>
+          <button onClick={() => setPage('home')}>Retour</button>
+        </section>
+      )}
+
+      <section className="stats">
+        <div><strong>90</strong><p>Territoire de Belfort</p></div>
+        <div><strong>10/10</strong><p>La note parfaite</p></div>
+        <div><strong>∞</strong><p>Kebabs à découvrir</p></div>
+      </section>
+
+      <footer>© 2026 KEBAB CLUB 90 — FONDÉ PAR AMA 👑</footer>
+    </main>
   )
 }
 
