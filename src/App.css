@@ -1,42 +1,171 @@
-#root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&family=Outfit:wght@600;700;800;900&display=swap');
+
+:root {
+  font-family: 'DM Sans', sans-serif;
+  color: #201b17;
+  background: #fff4e5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+button {
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 800;
+}
+
+.app {
+  min-height: 100vh;
+  background: #fff4e5;
+}
+
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 22px 8%;
+  background: #201b17;
+  color: white;
+}
+
+.navbar h2 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 22px;
+}
+
+.navbar h2 span {
+  color: #ff9138;
+}
+
+.navbar button {
+  background: #ff9138;
+  color: #201b17;
+  border: none;
+  border-radius: 30px;
+  padding: 12px 24px;
+}
+
+.hero {
   text-align: center;
+  padding: 90px 20px 65px;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
+.tag {
+  color: #e87922;
+  font-weight: 800;
+  letter-spacing: 2px;
+  font-size: 13px;
 }
 
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
+.hero h1 {
+  font-family: 'Outfit', sans-serif;
+  font-size: clamp(42px, 8vw, 82px);
+  font-weight: 900;
+  line-height: 1.05;
+  margin: 25px 0;
+}
+
+.hero h1 span {
+  color: #f28a2e;
+}
+
+.hero > p:not(.tag) {
+  color: #786b60;
+  font-size: 18px;
+}
+
+.orange {
+  background: #f28a2e;
+  color: #201b17;
+  border: none;
+  border-radius: 12px;
+  padding: 18px 30px;
+  font-size: 15px;
+  margin-top: 20px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  padding: 35px 8%;
+  max-width: 1000px;
+  margin: auto;
+}
+
+.stats div {
+  background: white;
+  padding: 30px 12px;
+  text-align: center;
+  border-radius: 20px;
+}
+
+.stats strong {
+  font-family: 'Outfit', sans-serif;
+  color: #ef862b;
+  font-size: 35px;
+}
+
+.stats p {
+  color: #786b60;
+  font-weight: 600;
+}
+
+.login {
+  max-width: 420px;
+  margin: 20px auto;
+  padding: 30px;
+  background: white;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.login input {
+  padding: 15px;
+  border: 1px solid #e5d7c6;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.login button:not(.orange) {
+  border: none;
+  background: #eee5da;
+  padding: 14px;
+  border-radius: 10px;
+}
+
+footer {
+  text-align: center;
+  padding: 35px 15px;
+  color: #887b6f;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .navbar {
+    padding: 15px 5%;
   }
-  to {
-    transform: rotate(360deg);
+
+  .navbar h2 {
+    font-size: 17px;
   }
-}
 
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
+  .stats {
+    grid-template-columns: 1fr;
+    padding: 20px;
   }
-}
 
-.card {
-  padding: 2em;
-}
-
-.read-the-docs {
-  color: #888;
+  .hero {
+    padding-top: 60px;
+  }
 }
