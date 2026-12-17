@@ -42,6 +42,12 @@ function App() {
     const loadKebabs = async () => {
       setLoading(true)
 
+      if (!supabase) {
+        setNotice('Configuration Supabase manquante sur Vercel.')
+        setLoading(false)
+        return
+      }
+
       const { data: kebabsData, error: kebabsError } = await supabase
         .from('kebabs')
         .select('id, name, city, description')
