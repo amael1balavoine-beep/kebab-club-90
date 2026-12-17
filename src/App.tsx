@@ -136,19 +136,28 @@ function App() {
   )
 
   const login = async () => {
-    if (!pseudo.trim() || !code.trim() || !supabase) {
+    const cleanPseudo = pseudo.trim()
+    if (!cleanPseudo || !code.trim() || !supabase) {
       setNotice('Remplis ton pseudo et le code secret.')
       return
     }
 
+    const storageKey = `kebab90_token_${cleanPseudo.toLowerCase()}`
+    const existingToken = localStorage.getItem(storageKey)
+
     const { data, error } = await supabase.rpc('login_member', {
-      p_pseudo: pseudo.trim(),
+      p_pseudo: cleanPseudo,
       p_code: code.trim(),
+      p_device_token: existingToken,
     })
 
     if (error || !data || data.length === 0) {
-      setNotice(error?.message || 'Code secret du club incorrect.')
+      setNotice(error?.message || 'Connexion impossible.')
       return
+    }
+
+    if (data[0].device_token) {
+      localStorage.setItem(storageKey, data[0].device_token)
     }
 
     setMemberId(data[0].member_id)
