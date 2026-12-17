@@ -33,8 +33,8 @@ function App() {
   const [page, setPage] = useState('home')
   const [pseudo, setPseudo] = useState('')
   const [code, setCode] = useState('')
-  const [member, setMember] = useState('')
-  const [memberId, setMemberId] = useState('')
+  const [member, setMember] = useState(() => localStorage.getItem('kebab90_member_pseudo') || '')
+  const [memberId, setMemberId] = useState(() => localStorage.getItem('kebab90_member_id') || '')
   const [kebabs, setKebabs] = useState<Kebab[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -162,6 +162,9 @@ function App() {
       localStorage.setItem(storageKey, data[0].device_token)
     }
 
+    localStorage.setItem('kebab90_member_id', data[0].member_id)
+    localStorage.setItem('kebab90_member_pseudo', data[0].member_pseudo)
+
     setMemberId(data[0].member_id)
     setMember(data[0].member_pseudo)
     setNotice('Bienvenue au Kebab Club 90 !')
@@ -169,6 +172,8 @@ function App() {
   }
 
   const logout = () => {
+    localStorage.removeItem('kebab90_member_id')
+    localStorage.removeItem('kebab90_member_pseudo')
     setMember('')
     setMemberId('')
     setPseudo('')
