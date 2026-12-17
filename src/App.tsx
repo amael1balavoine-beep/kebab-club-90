@@ -45,6 +45,8 @@ function App() {
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
 
+  const isAdmin = member.trim().toLowerCase() === 'ama'
+
   const average = (values: number[]) =>
     values.length
       ? values.reduce((a, b) => a + b, 0) / values.length
@@ -166,6 +168,15 @@ function App() {
     setPage('home')
   }
 
+  const logout = () => {
+    setMember('')
+    setMemberId('')
+    setPseudo('')
+    setCode('')
+    setNotice('Tu as bien été déconnecté.')
+    setPage('home')
+  }
+
   const submitRating = async () => {
     if (!selected || !memberId || !supabase) return
 
@@ -207,7 +218,7 @@ function App() {
 
     await loadKebabs(selected.id)
     await loadKebabReviews(selected.id)
-    setNotice('Ton avis a bien été supprimé.')
+    setNotice('L’avis a bien été supprimé.')
   }
 
   return (
@@ -217,11 +228,17 @@ function App() {
           🌯 KEBAB CLUB <span>90</span>
         </h2>
 
-        <div>
-          {member && <span>👤 {member} </span>}
-          <button onClick={() => setPage(member ? 'home' : 'login')}>
-            {member ? 'Accueil' : 'Connexion'}
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {member ? (
+            <>
+              <span>
+                {isAdmin ? '👑' : '👤'} {member}
+              </span>
+              <button onClick={logout}>Déconnexion</button>
+            </>
+          ) : (
+            <button onClick={() => setPage('login')}>Connexion</button>
+          )}
         </div>
       </nav>
 
@@ -419,25 +436,32 @@ function App() {
             <p>Aucun avis pour le moment. Sois le premier à commenter !</p>
           ) : (
             <div className="kebab-list">
-              {kebabReviews.map(rev => (
-                <article className="kebab-card" key={rev.review_id}>
-                  <strong>
-                    👤 {rev.pseudo} — {rev.avg_score}/10
-                  </strong>
-                  <p style={{ opacity: 0.7, fontSize: '0.85rem' }}>
-                    {new Date(rev.created_at).toLocaleDateString('fr-FR')}
-                  </p>
-                  {rev.comment && <p>« {rev.comment} »</p>}
-                  {member && rev.pseudo.trim().toLowerCase() === member.trim().toLowerCase() && (
-                    <button
-                      onClick={() => deleteReview(rev.review_id)}
-                      style={{ marginTop: '8px', background: '#c0392b', color: 'white' }}
-                    >
-                      🗑️ Supprimer mon avis
-                    </button>
-                  )}
-                </article>
-              ))}
+              {kebabReviews.map(rev => {
+                const isAuthor =
+                  member &&
+                  rev.pseudo.trim().toLowerCase() === member.trim().toLowerCase()
+                return (
+                  <article className="kebab-card" key={rev.review_id}>
+                    <strong>
+                      👤 {rev.pseudo} — {rev.avg_score}/10
+                    </strong>
+                    <p style={{ opacity: 0.7, fontSize: '0.85rem' }}>
+                      {new Date(rev.created_at).toLocaleDateString('fr-FR')}
+                    </p>
+                    {rev.comment && <p>« {rev.comment} »</p>}
+                    {(isAuthor || isAdmin) && (
+                      <button
+                        onClick={() => deleteReview(rev.review_id)}
+                        style={{ marginTop: '8px', background: '#c0392b', color: 'white' }}
+                      >
+                        {isAdmin && !isAuthor
+                          ? '🗑️ Supprimer (Admin)'
+                          : '🗑️ Supprimer mon avis'}
+                      </button>
+                    )}
+                  </article>
+                )
+              })}
             </div>
           )}
 
