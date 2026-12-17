@@ -183,6 +183,24 @@ function App() {
     setSaving(false)
   }
 
+  const deleteReview = async (reviewId: string) => {
+    if (!selected || !memberId || !supabase) return
+
+    const { error } = await supabase.rpc('delete_kebab_review', {
+      p_review_id: reviewId,
+      p_member_id: memberId,
+    })
+
+    if (error) {
+      setNotice(`Erreur lors de la suppression : ${error.message}`)
+      return
+    }
+
+    await loadKebabs(selected.id)
+    await loadKebabReviews(selected.id)
+    setNotice('Ton avis a bien été supprimé.')
+  }
+
   return (
     <main className="app">
       <nav className="navbar">
@@ -297,170 +315,3 @@ function App() {
 
           <input
             className="search-input"
-            placeholder="Rechercher un kebab ou une ville..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-
-          {loading ? (
-            <div className="empty">
-              <p>Chargement du classement...</p>
-            </div>
-          ) : sortedKebabs.filter(k =>
-            `${k.name} ${k.city}`.toLowerCase().includes(search.toLowerCase())
-          ).length === 0 ? (
-            <div className="empty">
-              <h3>🌯 Le classement arrive !</h3>
-              <p>
-                Les établissements du Territoire de Belfort
-                apparaîtront ici.
-              </p>
-            </div>
-          ) : (
-            <div className="kebab-list">
-              {sortedKebabs
-                .filter(k =>
-                  `${k.name} ${k.city}`.toLowerCase().includes(search.toLowerCase())
-                )
-                .map((kebab, index) => (
-                  <article className="kebab-card" key={kebab.id}>
-                    <span className="rank">#{index + 1}</span>
-                    <h3>{kebab.name}</h3>
-                    <p>📍 {kebab.city}</p>
-                    <strong>
-                      {kebab.ratings.length
-                        ? `${average(kebab.ratings).toFixed(1)}/10 (${kebab.reviewCount} avis)`
-                        : 'Pas encore noté'}
-                    </strong>
-                    <button
-                      onClick={() => {
-                        setSelected(kebab)
-                        loadKebabReviews(kebab.id)
-                        setPage('detail')
-                      }}
-                    >
-                      Voir la fiche →
-                    </button>
-                  </article>
-                ))}
-            </div>
-          )}
-
-          <button onClick={() => setPage('home')}>← Accueil</button>
-        </section>
-      )}
-
-      {page === 'detail' && selected && (
-        <section className="ranking-section">
-          <p className="tag">FICHE ÉTABLISSEMENT</p>
-          <h2>{selected.name}</h2>
-          <p>📍 {selected.city}</p>
-          <p>{selected.description}</p>
-
-          <h3>Note générale</h3>
-          <strong>
-            {selected.ratings.length
-              ? `${average(selected.ratings).toFixed(1)}/10 (${selected.reviewCount} avis)`
-              : 'Pas encore de note'}
-          </strong>
-
-          <h3>Les 7 critères</h3>
-          {criteria.map((criterion, index) => (
-            <p key={criterion}>
-              {criterion} : {selected.ratings.length ? `${selected.ratings[index].toFixed(1)}/10` : 'Non noté'}
-            </p>
-          ))}
-
-          <button
-            className="orange"
-            onClick={() => {
-              if (!member) {
-                setNotice('Connecte-toi pour noter cet établissement.')
-                setPage('login')
-                return
-              }
-              setRatings(Array(7).fill(5))
-              setComment('')
-              setPage('rate')
-            }}
-          >
-            NOTER CET ÉTABLISSEMENT
-          </button>
-
-          <h3>Avis des membres ({kebabReviews.length})</h3>
-          {kebabReviews.length === 0 ? (
-            <p>Aucun avis pour le moment. Sois le premier à commenter !</p>
-          ) : (
-            <div className="kebab-list">
-              {kebabReviews.map(rev => (
-                <article className="kebab-card" key={rev.review_id}>
-                  <strong>
-                    👤 {rev.pseudo} — {rev.avg_score}/10
-                  </strong>
-                  <p style={{ opacity: 0.7, fontSize: '0.85rem' }}>
-                    {new Date(rev.created_at).toLocaleDateString('fr-FR')}
-                  </p>
-                  {rev.comment && <p>« {rev.comment} »</p>}
-                </article>
-              ))}
-            </div>
-          )}
-
-          <button onClick={() => setPage('ranking')}>
-            ← Retour au classement
-          </button>
-        </section>
-      )}
-
-      {page === 'rate' && selected && (
-        <section className="login">
-          <h2>Donner une note 🌯</h2>
-          <p>{selected.name}</p>
-
-          {criteria.map((criterion, index) => (
-            <label key={criterion}>
-              {criterion}
-              <select
-                value={ratings[index]}
-                onChange={e => {
-                  const updated = [...ratings]
-                  updated[index] = Number(e.target.value)
-                  setRatings(updated)
-                }}
-              >
-                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(value => (
-                  <option value={value} key={value}>
-                    {value}/10
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-
-          <textarea
-            placeholder="Ton commentaire (facultatif) : viande, accueil, sauce..."
-            value={comment}
-            onChange={e => setComment(e.target.value)}
-            rows={4}
-            style={{ width: '100%', padding: '10px', borderRadius: '8px' }}
-          />
-
-          <h3>Note finale : {average(ratings).toFixed(1)}/10</h3>
-
-          <button className="orange" onClick={submitRating} disabled={saving}>
-            {saving ? 'ENREGISTREMENT...' : 'PUBLIER MA NOTE'}
-          </button>
-          <button onClick={() => setPage('detail')} disabled={saving}>
-            Annuler
-          </button>
-        </section>
-      )}
-
-      <footer>
-        © 2026 KEBAB CLUB 90 — FONDÉ PAR AMA 👑
-      </footer>
-    </main>
-  )
-}
-
-export default App
