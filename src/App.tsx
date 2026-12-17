@@ -2,55 +2,333 @@
 import { useState } from 'react'
 import './App.css'
 
+type Kebab = {
+  id: number
+  name: string
+  city: string
+  description: string
+  ratings: number[]
+}
+
+const criteria = [
+  'Qualité de la viande',
+  'Qualité du pain',
+  'Garniture et légumes',
+  'Qualité des sauces',
+  'Qualité des frites',
+  'Rapport qualité-prix',
+  'Propreté de l’établissement',
+]
+
 function App() {
   const [page, setPage] = useState('home')
   const [pseudo, setPseudo] = useState('')
   const [code, setCode] = useState('')
+  const [member, setMember] = useState('')
+  const [kebabs, setKebabs] = useState<Kebab[]>([])
+  const [selected, setSelected] = useState<Kebab | null>(null)
+  const [ratings, setRatings] = useState<number[]>(Array(7).fill(5))
+  const [search, setSearch] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const average = (values: number[]) =>
+    values.length
+      ? values.reduce((a, b) => a + b, 0) / values.length
+      : 0
+
+  const sortedKebabs = [...kebabs].sort(
+    (a, b) => average(b.ratings) - average(a.ratings)
+  )
+
+  const login = () => {
+    if (!pseudo.trim() || !code.trim()) {
+      setNotice('Remplis ton pseudo et le code secret.')
+      return
+    }
+
+    setMember(pseudo.trim())
+    setNotice('Bienvenue au Kebab Club 90 !')
+    setPage('home')
+  }
+
+  const submitRating = () => {
+    if (!selected || !member) return
+
+    setKebabs(previous =>
+      previous.map(kebab =>
+        kebab.id === selected.id
+          ? { ...kebab, ratings: ratings }
+          : kebab
+      )
+    )
+
+    setNotice('Merci pour ta participation !')
+    setPage('detail')
+    setSelected({
+      ...selected,
+      ratings,
+    })
+  }
+
+  const addKebab = (name: string, city: string) => {
+    if (!name.trim() || !city.trim()) return
+
+    const newKebab: Kebab = {
+      id: Date.now(),
+      name: name.trim(),
+      city: city.trim(),
+      description: 'Découvrez cet établissement.',
+      ratings: [],
+    }
+
+    setKebabs(previous => [...previous, newKebab])
+    setNotice('Établissement ajouté.')
+  }
 
   return (
     <main className="app">
       <nav className="navbar">
-        <h2>🌯 KEBAB CLUB <span>90</span></h2>
-        <button onClick={() => setPage('login')}>Connexion</button>
+        <h2 onClick={() => setPage('home')}>
+          🌯 KEBAB CLUB <span>90</span>
+        </h2>
+
+        <div>
+          {member && <span>👤 {member} </span>}
+          <button onClick={() => setPage(member ? 'home' : 'login')}>
+            {member ? 'Accueil' : 'Connexion'}
+          </button>
+        </div>
       </nav>
 
-      <section className="hero">
-        <p className="tag">🔥 LE CLUB DES GOURMANDS DU 90</p>
-        <h1>QUI FAIT LE<br />
-          <span>MEILLEUR KEBAB</span><br />
-          DE BELFORT ?
-        </h1>
-        <p>Goûte. Note. Classe. Recommence.</p>
-        <button className="orange" onClick={() => setPage('login')}>
-          REJOINDRE LE CLUB →
-        </button>
-      </section>
+      {notice && (
+        <div className="notice">
+          {notice}
+          <button onClick={() => setNotice('')}>×</button>
+        </div>
+      )}
+
+      {page === 'home' && (
+        <>
+          <section className="hero">
+            <p className="tag">🔥 LE CLUB DES GOURMANDS DU 90</p>
+            <h1>
+              QUI FAIT LE<br />
+              <span>MEILLEUR KEBAB</span><br />
+              DE BELFORT ?
+            </h1>
+            <p>Goûte. Note. Classe. Recommence.</p>
+
+            <button
+              className="orange"
+              onClick={() => setPage(member ? 'ranking' : 'login')}
+            >
+              REJOINDRE LE CLUB →
+            </button>
+          </section>
+
+          <section className="stats">
+            <div>
+              <strong>90</strong>
+              <p>Territoire de Belfort</p>
+            </div>
+            <div>
+              <strong>{kebabs.length}</strong>
+              <p>Établissements</p>
+            </div>
+            <div>
+              <strong>7</strong>
+              <p>Critères de notation</p>
+            </div>
+          </section>
+
+          <section className="ranking-section">
+            <p className="tag">LE PALMARÈS DU 90</p>
+            <h2>🏆 Le classement général</h2>
+            <p>Les meilleurs kebabs du Territoire de Belfort.</p>
+
+            <button className="orange" onClick={() => setPage('ranking')}>
+              VOIR LE CLASSEMENT →
+            </button>
+          </section>
+
+          <section className="criteria-section">
+            <h2>Nos 7 critères de notation</h2>
+            <div className="criteria-grid">
+              {criteria.map((criterion, index) => (
+                <div className="criterion" key={criterion}>
+                  <strong>{['🥩', '🥖', '🥗', '🥫', '🍟', '💰', '🧼'][index]}</strong>
+                  <p>{criterion}</p>
+                  <span>/10</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
 
       {page === 'login' && (
         <section className="login">
           <h2>Bienvenue au club 🌯</h2>
-          <input placeholder="Ton pseudo"
+          <p>Rejoins les passionnés de kebabs du 90.</p>
+
+          <input
+            placeholder="Ton pseudo"
             value={pseudo}
-            onChange={e => setPseudo(e.target.value)} />
-          <input placeholder="Code secret du club"
+            onChange={e => setPseudo(e.target.value)}
+          />
+
+          <input
+            type="password"
+            placeholder="Code secret du club"
             value={code}
-            onChange={e => setCode(e.target.value)} />
-          <button className="orange" onClick={() =>
-            alert('Inscription à connecter prochainement !')
-          }>
+            onChange={e => setCode(e.target.value)}
+          />
+
+          <button className="orange" onClick={login}>
             REJOINDRE LE CLUB
           </button>
+
           <button onClick={() => setPage('home')}>Retour</button>
         </section>
       )}
 
-      <section className="stats">
-        <div><strong>90</strong><p>Territoire de Belfort</p></div>
-        <div><strong>10/10</strong><p>La note parfaite</p></div>
-        <div><strong>∞</strong><p>Kebabs à découvrir</p></div>
-      </section>
+      {page === 'ranking' && (
+        <section className="ranking-section">
+          <p className="tag">KEBAB CLUB 90</p>
+          <h2>🏆 Classement des kebabs</h2>
 
-      <footer>© 2026 KEBAB CLUB 90 — FONDÉ PAR AMA 👑</footer>
+          <input
+            className="search-input"
+            placeholder="Rechercher un kebab ou une ville..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+
+          {sortedKebabs.filter(k =>
+            `${k.name} ${k.city}`.toLowerCase().includes(search.toLowerCase())
+          ).length === 0 ? (
+            <div className="empty">
+              <h3>🌯 Le classement arrive !</h3>
+              <p>
+                Les établissements du Territoire de Belfort
+                apparaîtront ici.
+              </p>
+            </div>
+          ) : (
+            <div className="kebab-list">
+              {sortedKebabs
+                .filter(k =>
+                  `${k.name} ${k.city}`.toLowerCase().includes(search.toLowerCase())
+                )
+                .map((kebab, index) => (
+                  <article className="kebab-card" key={kebab.id}>
+                    <span className="rank">#{index + 1}</span>
+                    <h3>{kebab.name}</h3>
+                    <p>📍 {kebab.city}</p>
+                    <strong>
+                      {kebab.ratings.length
+                        ? `${average(kebab.ratings).toFixed(1)}/10`
+                        : 'Pas encore noté'}
+                    </strong>
+                    <button
+                      onClick={() => {
+                        setSelected(kebab)
+                        setPage('detail')
+                      }}
+                    >
+                      Voir la fiche →
+                    </button>
+                  </article>
+                ))}
+            </div>
+          )}
+
+          <button onClick={() => setPage('home')}>← Accueil</button>
+        </section>
+      )}
+
+      {page === 'detail' && selected && (
+        <section className="ranking-section">
+          <p className="tag">FICHE ÉTABLISSEMENT</p>
+          <h2>{selected.name}</h2>
+          <p>📍 {selected.city}</p>
+          <p>{selected.description}</p>
+
+          <h3>Note générale</h3>
+          <strong>
+            {selected.ratings.length
+              ? `${average(selected.ratings).toFixed(1)}/10`
+              : 'Pas encore de note'}
+          </strong>
+
+          <h3>Les 7 critères</h3>
+          {criteria.map((criterion, index) => (
+            <p key={criterion}>
+              {criterion} : {selected.ratings[index] ?? 'Non noté'}
+              {selected.ratings.length ? '/10' : ''}
+            </p>
+          ))}
+
+          <button
+            className="orange"
+            onClick={() => {
+              if (!member) {
+                setNotice('Connecte-toi pour noter cet établissement.')
+                setPage('login')
+                return
+              }
+              setRatings(Array(7).fill(5))
+              setPage('rate')
+            }}
+          >
+            NOTER CET ÉTABLISSEMENT
+          </button>
+
+          <button onClick={() => setPage('ranking')}>
+            ← Retour au classement
+          </button>
+        </section>
+      )}
+
+      {page === 'rate' && selected && (
+        <section className="login">
+          <h2>Donner une note 🌯</h2>
+          <p>{selected.name}</p>
+
+          {criteria.map((criterion, index) => (
+            <label key={criterion}>
+              {criterion}
+              <select
+                value={ratings[index]}
+                onChange={e => {
+                  const updated = [...ratings]
+                  updated[index] = Number(e.target.value)
+                  setRatings(updated)
+                }}
+              >
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(value => (
+                  <option value={value} key={value}>
+                    {value}/10
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+
+          <h3>Note finale : {average(ratings).toFixed(1)}/10</h3>
+
+          <button className="orange" onClick={submitRating}>
+            PUBLIER MA NOTE
+          </button>
+          <button onClick={() => setPage('detail')}>
+            Annuler
+          </button>
+        </section>
+      )}
+
+      <footer>
+        © 2026 KEBAB CLUB 90 — FONDÉ PAR AMA 👑
+      </footer>
     </main>
   )
 }
