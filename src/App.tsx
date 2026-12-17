@@ -17,6 +17,7 @@ type ReviewItem = {
   comment: string | null
   avg_score: number
   created_at: string
+  scores?: number[]
 }
 
 const criteria = [
@@ -43,6 +44,7 @@ function App() {
   const [ratings, setRatings] = useState<number[]>(Array(7).fill(5))
   const [comment, setComment] = useState('')
   const [search, setSearch] = useState('')
+  const [cityFilter, setCityFilter] = useState<'all' | 'Belfort' | 'Bavilliers'>('all')
   const [notice, setNotice] = useState('')
 
   const isAdmin = member.trim().toLowerCase() === 'ama'
@@ -51,6 +53,25 @@ function App() {
     values.length
       ? values.reduce((a, b) => a + b, 0) / values.length
       : 0
+
+  const getHighlights = (kebabRatings: number[]) => {
+    if (!kebabRatings.length) return null
+
+    let bestIndex = 0
+    let worstIndex = 0
+
+    for (let i = 1; i < kebabRatings.length; i++) {
+      if (kebabRatings[i] > kebabRatings[bestIndex]) bestIndex = i
+      if (kebabRatings[i] < kebabRatings[worstIndex]) worstIndex = i
+    }
+
+    return {
+      bestLabel: criteria[bestIndex],
+      bestScore: kebabRatings[bestIndex].toFixed(1),
+      worstLabel: criteria[worstIndex],
+      worstScore: kebabRatings[worstIndex].toFixed(1),
+    }
+  }
 
   const loadKebabReviews = async (kebabId: string) => {
     if (!supabase) return
@@ -137,6 +158,16 @@ function App() {
     (a, b) => average(b.ratings) - average(a.ratings)
   )
 
+  const filteredKebabs = sortedKebabs.filter(k => {
+    const matchesSearch = `${k.name} ${k.city}`
+      .toLowerCase()
+      .includes(search.toLowerCase())
+    const matchesCity =
+      cityFilter === 'all' ||
+      k.city.trim().toLowerCase() === cityFilter.toLowerCase()
+    return matchesSearch && matchesCity
+  })
+
   const login = async () => {
     const cleanPseudo = pseudo.trim()
     if (!cleanPseudo || !code.trim() || !supabase) {
@@ -182,6 +213,39 @@ function App() {
     setPage('home')
   }
 
+  const openRatingForm = async (existingReview?: ReviewItem) => {
+    if (!member || !memberId || !selected || !supabase) {
+      setNotice('Connecte-toi pour noter cet établissement.')
+      setPage('login')
+      return
+    }
+
+    if (existingReview) {
+      const { data: myReviewData } = await supabase
+        .from('reviews')
+        .select('id, comment, ratings(criterion_id, score)')
+        .eq('id', existingReview.review_id)
+        .single()
+
+      if (myReviewData) {
+        const loadedScores = Array.from({ length: 7 }, (_, i) => {
+          const found = ((myReviewData as any).ratings ?? []).find(
+            (rt: any) => rt.criterion_id === i + 1
+          )
+          return found ? Number(found.score) : 5
+        })
+        setRatings(loadedScores)
+        setComment(myReviewData.comment || '')
+        setPage('rate')
+        return
+      }
+    }
+
+    setRatings(Array(7).fill(5))
+    setComment('')
+    setPage('rate')
+  }
+
   const submitRating = async () => {
     if (!selected || !memberId || !supabase) return
 
@@ -203,7 +267,7 @@ function App() {
     await loadKebabs(selected.id)
     await loadKebabReviews(selected.id)
     setComment('')
-    setNotice('Merci ! Ta note et ton avis ont bien été enregistrés 🌯')
+    setNotice('Merci ! Ton avis a bien été enregistré 🌯')
     setPage('detail')
     setSaving(false)
   }
@@ -225,6 +289,8 @@ function App() {
     await loadKebabReviews(selected.id)
     setNotice('L’avis a bien été supprimé.')
   }
+
+  const selectedHighlights = selected ? getHighlights(selected.ratings) : null
 
   return (
     <main className="app">
@@ -351,47 +417,52 @@ function App() {
             onChange={e => setSearch(e.target.value)}
           />
 
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+            {(['all', 'Belfort', 'Bavilliers'] as const).map(city => (
+              <button
+                key={city}
+                className={cityFilter === city ? 'orange' : undefined}
+                onClick={() => setCityFilter(city)}
+              >
+                {city === 'all' ? 'Toutes les villes' : `📍 ${city}`}
+              </button>
+            ))}
+          </div>
+
           {loading ? (
             <div className="empty">
               <p>Chargement du classement...</p>
             </div>
-          ) : sortedKebabs.filter(k =>
-            `${k.name} ${k.city}`.toLowerCase().includes(search.toLowerCase())
-          ).length === 0 ? (
+          ) : filteredKebabs.length === 0 ? (
             <div className="empty">
-              <h3>🌯 Le classement arrive !</h3>
+              <h3>🌯 Aucun établissement trouvé</h3>
               <p>
-                Les établissements du Territoire de Belfort
-                apparaîtront ici.
+                Essaie un autre mot-clé ou change de filtre de ville.
               </p>
             </div>
           ) : (
             <div className="kebab-list">
-              {sortedKebabs
-                .filter(k =>
-                  `${k.name} ${k.city}`.toLowerCase().includes(search.toLowerCase())
-                )
-                .map((kebab, index) => (
-                  <article className="kebab-card" key={kebab.id}>
-                    <span className="rank">#{index + 1}</span>
-                    <h3>{kebab.name}</h3>
-                    <p>📍 {kebab.city}</p>
-                    <strong>
-                      {kebab.ratings.length
-                        ? `${average(kebab.ratings).toFixed(1)}/10 (${kebab.reviewCount} avis)`
-                        : 'Pas encore noté'}
-                    </strong>
-                    <button
-                      onClick={() => {
-                        setSelected(kebab)
-                        loadKebabReviews(kebab.id)
-                        setPage('detail')
-                      }}
-                    >
-                      Voir la fiche →
-                    </button>
-                  </article>
-                ))}
+              {filteredKebabs.map((kebab, index) => (
+                <article className="kebab-card" key={kebab.id}>
+                  <span className="rank">#{index + 1}</span>
+                  <h3>{kebab.name}</h3>
+                  <p>📍 {kebab.city}</p>
+                  <strong>
+                    {kebab.ratings.length
+                      ? `${average(kebab.ratings).toFixed(1)}/10 (${kebab.reviewCount} avis)`
+                      : 'Pas encore noté'}
+                  </strong>
+                  <button
+                    onClick={() => {
+                      setSelected(kebab)
+                      loadKebabReviews(kebab.id)
+                      setPage('detail')
+                    }}
+                  >
+                    Voir la fiche →
+                  </button>
+                </article>
+              ))}
             </div>
           )}
 
@@ -413,6 +484,17 @@ function App() {
               : 'Pas encore de note'}
           </strong>
 
+          {selectedHighlights && (
+            <div style={{ marginTop: '12px' }}>
+              <p>
+                <strong>💪 Point fort :</strong> {selectedHighlights.bestLabel} ({selectedHighlights.bestScore}/10)
+              </p>
+              <p>
+                <strong>⚠️ Point faible :</strong> {selectedHighlights.worstLabel} ({selectedHighlights.worstScore}/10)
+              </p>
+            </div>
+          )}
+
           <h3>Les 7 critères</h3>
           {criteria.map((criterion, index) => (
             <p key={criterion}>
@@ -422,16 +504,7 @@ function App() {
 
           <button
             className="orange"
-            onClick={() => {
-              if (!member) {
-                setNotice('Connecte-toi pour noter cet établissement.')
-                setPage('login')
-                return
-              }
-              setRatings(Array(7).fill(5))
-              setComment('')
-              setPage('rate')
-            }}
+            onClick={() => openRatingForm()}
           >
             NOTER CET ÉTABLISSEMENT
           </button>
@@ -454,16 +527,26 @@ function App() {
                       {new Date(rev.created_at).toLocaleDateString('fr-FR')}
                     </p>
                     {rev.comment && <p>« {rev.comment} »</p>}
-                    {(isAuthor || isAdmin) && (
-                      <button
-                        onClick={() => deleteReview(rev.review_id)}
-                        style={{ marginTop: '8px', background: '#c0392b', color: 'white' }}
-                      >
-                        {isAdmin && !isAuthor
-                          ? '🗑️ Supprimer (Admin)'
-                          : '🗑️ Supprimer mon avis'}
-                      </button>
-                    )}
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                      {isAuthor && (
+                        <button
+                          onClick={() => openRatingForm(rev)}
+                          style={{ background: '#e67e22', color: 'white' }}
+                        >
+                          ✏️ Modifier mon avis
+                        </button>
+                      )}
+                      {(isAuthor || isAdmin) && (
+                        <button
+                          onClick={() => deleteReview(rev.review_id)}
+                          style={{ background: '#c0392b', color: 'white' }}
+                        >
+                          {isAdmin && !isAuthor
+                            ? '🗑️ Supprimer (Admin)'
+                            : '🗑️ Supprimer mon avis'}
+                        </button>
+                      )}
+                    </div>
                   </article>
                 )
               })}
@@ -478,7 +561,7 @@ function App() {
 
       {page === 'rate' && selected && (
         <section className="login">
-          <h2>Donner une note 🌯</h2>
+          <h2>Donner ou modifier une note 🌯</h2>
           <p>{selected.name}</p>
 
           {criteria.map((criterion, index) => (
@@ -512,7 +595,7 @@ function App() {
           <h3>Note finale : {average(ratings).toFixed(1)}/10</h3>
 
           <button className="orange" onClick={submitRating} disabled={saving}>
-            {saving ? 'ENREGISTREMENT...' : 'PUBLIER MA NOTE'}
+            {saving ? 'ENREGISTREMENT...' : 'ENREGISTRER MA NOTE'}
           </button>
           <button onClick={() => setPage('detail')} disabled={saving}>
             Annuler
