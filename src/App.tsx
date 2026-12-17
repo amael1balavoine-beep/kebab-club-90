@@ -28,6 +28,7 @@ function App() {
   const [member, setMember] = useState('')
   const [kebabs, setKebabs] = useState<Kebab[]>([])
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [selected, setSelected] = useState<Kebab | null>(null)
   const [ratings, setRatings] = useState<number[]>(Array(7).fill(5))
   const [search, setSearch] = useState('')
@@ -38,66 +39,72 @@ function App() {
       ? values.reduce((a, b) => a + b, 0) / values.length
       : 0
 
-  useEffect(() => {
-    const loadKebabs = async () => {
-      setLoading(true)
+  const loadKebabs = async (keepSelectedId?: string) => {
+    setLoading(true)
 
-      if (!supabase) {
-        setNotice('Configuration Supabase manquante sur Vercel.')
-        setLoading(false)
-        return
-      }
-
-      const { data: kebabsData, error: kebabsError } = await supabase
-        .from('kebabs')
-        .select('id, name, city, description')
-        .eq('is_active', true)
-        .order('name', { ascending: true })
-
-      if (kebabsError) {
-        setNotice('Erreur de connexion à la base de données.')
-        setLoading(false)
-        return
-      }
-
-      const { data: reviewsData } = await supabase
-        .from('reviews')
-        .select('id, kebab_id, ratings(criterion_id, score)')
-        .eq('status', 'published')
-
-      const formatted: Kebab[] = (kebabsData ?? []).map(k => {
-        const kebabReviews = (reviewsData ?? []).filter(
-          r => r.kebab_id === k.id
-        )
-
-        const avgByCriterion = Array.from({ length: 7 }, (_, i) => {
-          const criterionId = i + 1
-          const scores = kebabReviews
-            .flatMap((r: any) => r.ratings ?? [])
-            .filter((rt: any) => rt.criterion_id === criterionId)
-            .map((rt: any) => Number(rt.score))
-
-          return scores.length ? average(scores) : null
-        })
-
-        const hasRatings = avgByCriterion.some(v => v !== null)
-
-        return {
-          id: k.id,
-          name: k.name,
-          city: k.city,
-          description: k.description || 'Découvrez cet établissement.',
-          ratings: hasRatings
-            ? avgByCriterion.map(v => v ?? 0)
-            : [],
-          reviewCount: kebabReviews.length,
-        }
-      })
-
-      setKebabs(formatted)
+    if (!supabase) {
+      setNotice('Configuration Supabase manquante sur Vercel.')
       setLoading(false)
+      return
     }
 
+    const { data: kebabsData, error: kebabsError } = await supabase
+      .from('kebabs')
+      .select('id, name, city, description')
+      .eq('is_active', true)
+      .order('name', { ascending: true })
+
+    if (kebabsError) {
+      setNotice('Erreur de connexion à la base de données.')
+      setLoading(false)
+      return
+    }
+
+    const { data: reviewsData } = await supabase
+      .from('reviews')
+      .select('id, kebab_id, ratings(criterion_id, score)')
+      .eq('status', 'published')
+
+    const formatted: Kebab[] = (kebabsData ?? []).map(k => {
+      const kebabReviews = (reviewsData ?? []).filter(
+        r => r.kebab_id === k.id
+      )
+
+      const avgByCriterion = Array.from({ length: 7 }, (_, i) => {
+        const criterionId = i + 1
+        const scores = kebabReviews
+          .flatMap((r: any) => r.ratings ?? [])
+          .filter((rt: any) => rt.criterion_id === criterionId)
+          .map((rt: any) => Number(rt.score))
+
+        return scores.length ? average(scores) : null
+      })
+
+      const hasRatings = avgByCriterion.some(v => v !== null)
+
+      return {
+        id: k.id,
+        name: k.name,
+        city: k.city,
+        description: k.description || 'Découvrez cet établissement.',
+        ratings: hasRatings
+          ? avgByCriterion.map(v => v ?? 0)
+          : [],
+        reviewCount: kebabReviews.length,
+      }
+    })
+
+    setKebabs(formatted)
+
+    if (keepSelectedId) {
+      const updatedSelected = formatted.find(k => k.id === keepSelectedId)
+      if (updatedSelected) setSelected(updatedSelected)
+    }
+
+    setLoading(false)
+  }
+
+  useEffect(() => {
     loadKebabs()
   }, [])
 
@@ -116,23 +123,55 @@ function App() {
     setPage('home')
   }
 
-  const submitRating = () => {
-    if (!selected || !member) return
+  const submitRating = async () => {
+    if (!selected || !member || !supabase) return
 
-    setKebabs(previous =>
-      previous.map(kebab =>
-        kebab.id === selected.id
-          ? { ...kebab, ratings }
-          : kebab
-      )
-    )
+    setSaving(true)
 
-    setNotice('Merci pour ta participation !')
-    setPage('detail')
-    setSelected({
-      ...selected,
-      ratings,
-    })
+    try {
+      // 1. Créer l'avis dans la table reviews
+      const { data: reviewData, error: reviewError } = await supabase
+        .from('reviews')
+        .insert({
+          kebab_id: selected.id,
+          status: 'published',
+        })
+        .select('id')
+        .single()
+
+      if (reviewError || !reviewData) {
+        setNotice(`Erreur lors de l'enregistrement de l'avis : ${reviewError?.message || 'inconnue'}`)
+        setSaving(false)
+        return
+      }
+
+      // 2. Créer les 7 notes dans la table ratings
+      const ratingRows = ratings.map((score, index) => ({
+        review_id: reviewData.id,
+        criterion_id: index + 1,
+        score,
+      }))
+
+      const { error: ratingsError } = await supabase
+        .from('ratings')
+        .insert(ratingRows)
+
+      if (ratingsError) {
+        setNotice(`Avis créé mais erreur sur les notes : ${ratingsError.message}`)
+        setSaving(false)
+        return
+      }
+
+      // 3. Recharger les vraies moyennes depuis Supabase
+      await loadKebabs(selected.id)
+
+      setNotice('Merci ! Ta note a bien été enregistrée dans le classement 🌯')
+      setPage('detail')
+    } catch {
+      setNotice('Une erreur inattendue est survenue.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -281,7 +320,7 @@ function App() {
                     <p>📍 {kebab.city}</p>
                     <strong>
                       {kebab.ratings.length
-                        ? `${average(kebab.ratings).toFixed(1)}/10`
+                        ? `${average(kebab.ratings).toFixed(1)}/10 (${kebab.reviewCount} avis)`
                         : 'Pas encore noté'}
                     </strong>
                     <button
@@ -311,7 +350,7 @@ function App() {
           <h3>Note générale</h3>
           <strong>
             {selected.ratings.length
-              ? `${average(selected.ratings).toFixed(1)}/10`
+              ? `${average(selected.ratings).toFixed(1)}/10 (${selected.reviewCount} avis)`
               : 'Pas encore de note'}
           </strong>
 
@@ -370,10 +409,10 @@ function App() {
 
           <h3>Note finale : {average(ratings).toFixed(1)}/10</h3>
 
-          <button className="orange" onClick={submitRating}>
-            PUBLIER MA NOTE
+          <button className="orange" onClick={submitRating} disabled={saving}>
+            {saving ? 'ENREGISTREMENT...' : 'PUBLIER MA NOTE'}
           </button>
-          <button onClick={() => setPage('detail')}>
+          <button onClick={() => setPage('detail')} disabled={saving}>
             Annuler
           </button>
         </section>
