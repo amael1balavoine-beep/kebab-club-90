@@ -54,6 +54,13 @@ function App() {
       ? values.reduce((a, b) => a + b, 0) / values.length
       : 0
 
+  const getRankBadge = (index: number) => {
+    if (index === 0) return '🥇 #1'
+    if (index === 1) return '🥈 #2'
+    if (index === 2) return '🥉 #3'
+    return `#${index + 1}`
+  }
+
   const getHighlights = (kebabRatings: number[]) => {
     if (!kebabRatings.length) return null
 
@@ -299,7 +306,8 @@ function App() {
           🌯 KEBAB CLUB <span>90</span>
         </h2>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button onClick={() => setPage('home')}>🏠 Accueil</button>
           {member ? (
             <>
               <span>
@@ -444,7 +452,7 @@ function App() {
             <div className="kebab-list">
               {filteredKebabs.map((kebab, index) => (
                 <article className="kebab-card" key={kebab.id}>
-                  <span className="rank">#{index + 1}</span>
+                  <span className="rank">{getRankBadge(index)}</span>
                   <h3>{kebab.name}</h3>
                   <p>📍 {kebab.city}</p>
                   <strong>
@@ -523,91 +531,4 @@ function App() {
                     <strong>
                       👤 {rev.pseudo} — {rev.avg_score}/10
                     </strong>
-                    <p style={{ opacity: 0.7, fontSize: '0.85rem' }}>
-                      {new Date(rev.created_at).toLocaleDateString('fr-FR')}
-                    </p>
-                    {rev.comment && <p>« {rev.comment} »</p>}
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
-                      {isAuthor && (
-                        <button
-                          onClick={() => openRatingForm(rev)}
-                          style={{ background: '#e67e22', color: 'white' }}
-                        >
-                          ✏️ Modifier mon avis
-                        </button>
-                      )}
-                      {(isAuthor || isAdmin) && (
-                        <button
-                          onClick={() => deleteReview(rev.review_id)}
-                          style={{ background: '#c0392b', color: 'white' }}
-                        >
-                          {isAdmin && !isAuthor
-                            ? '🗑️ Supprimer (Admin)'
-                            : '🗑️ Supprimer mon avis'}
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          )}
-
-          <button onClick={() => setPage('ranking')}>
-            ← Retour au classement
-          </button>
-        </section>
-      )}
-
-      {page === 'rate' && selected && (
-        <section className="login">
-          <h2>Donner ou modifier une note 🌯</h2>
-          <p>{selected.name}</p>
-
-          {criteria.map((criterion, index) => (
-            <label key={criterion}>
-              {criterion}
-              <select
-                value={ratings[index]}
-                onChange={e => {
-                  const updated = [...ratings]
-                  updated[index] = Number(e.target.value)
-                  setRatings(updated)
-                }}
-              >
-                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(value => (
-                  <option value={value} key={value}>
-                    {value}/10
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-
-          <textarea
-            placeholder="Ton commentaire (facultatif) : viande, accueil, sauce..."
-            value={comment}
-            onChange={e => setComment(e.target.value)}
-            rows={4}
-            style={{ width: '100%', padding: '10px', borderRadius: '8px' }}
-          />
-
-          <h3>Note finale : {average(ratings).toFixed(1)}/10</h3>
-
-          <button className="orange" onClick={submitRating} disabled={saving}>
-            {saving ? 'ENREGISTREMENT...' : 'ENREGISTRER MA NOTE'}
-          </button>
-          <button onClick={() => setPage('detail')} disabled={saving}>
-            Annuler
-          </button>
-        </section>
-      )}
-
-      <footer>
-        © 2026 KEBAB CLUB 90 — FONDÉ PAR AMA 👑
-      </footer>
-    </main>
-  )
-}
-
-export default App
+                    <p style={{ opacity: 0.
