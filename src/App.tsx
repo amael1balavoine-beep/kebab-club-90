@@ -11,6 +11,14 @@ type Kebab = {
   reviewCount: number
 }
 
+type ReviewItem = {
+  review_id: string
+  pseudo: string
+  comment: string | null
+  avg_score: number
+  created_at: string
+}
+
 const criteria = [
   'Qualité de la viande',
   'Qualité du pain',
@@ -31,7 +39,9 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [selected, setSelected] = useState<Kebab | null>(null)
+  const [kebabReviews, setKebabReviews] = useState<ReviewItem[]>([])
   const [ratings, setRatings] = useState<number[]>(Array(7).fill(5))
+  const [comment, setComment] = useState('')
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -39,6 +49,18 @@ function App() {
     values.length
       ? values.reduce((a, b) => a + b, 0) / values.length
       : 0
+
+  const loadKebabReviews = async (kebabId: string) => {
+    if (!supabase) return
+    const { data, error } = await supabase.rpc('get_kebab_reviews', {
+      p_kebab_id: kebabId,
+    })
+    if (!error && data) {
+      setKebabReviews(data as ReviewItem[])
+    } else {
+      setKebabReviews([])
+    }
+  }
 
   const loadKebabs = async (keepSelectedId?: string) => {
     setLoading(true)
@@ -67,13 +89,13 @@ function App() {
       .eq('status', 'published')
 
     const formatted: Kebab[] = (kebabsData ?? []).map(k => {
-      const kebabReviews = (reviewsData ?? []).filter(
+      const reviews = (reviewsData ?? []).filter(
         r => r.kebab_id === k.id
       )
 
       const avgByCriterion = Array.from({ length: 7 }, (_, i) => {
         const criterionId = i + 1
-        const scores = kebabReviews
+        const scores = reviews
           .flatMap((r: any) => r.ratings ?? [])
           .filter((rt: any) => rt.criterion_id === criterionId)
           .map((rt: any) => Number(rt.score))
@@ -91,7 +113,7 @@ function App() {
         ratings: hasRatings
           ? avgByCriterion.map(v => v ?? 0)
           : [],
-        reviewCount: kebabReviews.length,
+        reviewCount: reviews.length,
       }
     })
 
@@ -144,7 +166,7 @@ function App() {
       p_member_id: memberId,
       p_kebab_id: selected.id,
       p_scores: ratings,
-      p_comment: null,
+      p_comment: comment.trim() || null,
     })
 
     if (error) {
@@ -154,7 +176,9 @@ function App() {
     }
 
     await loadKebabs(selected.id)
-    setNotice('Merci ! Ta note a bien été enregistrée dans le classement 🌯')
+    await loadKebabReviews(selected.id)
+    setComment('')
+    setNotice('Merci ! Ta note et ton avis ont bien été enregistrés 🌯')
     setPage('detail')
     setSaving(false)
   }
@@ -311,6 +335,7 @@ function App() {
                     <button
                       onClick={() => {
                         setSelected(kebab)
+                        loadKebabReviews(kebab.id)
                         setPage('detail')
                       }}
                     >
@@ -355,11 +380,31 @@ function App() {
                 return
               }
               setRatings(Array(7).fill(5))
+              setComment('')
               setPage('rate')
             }}
           >
             NOTER CET ÉTABLISSEMENT
           </button>
+
+          <h3>Avis des membres ({kebabReviews.length})</h3>
+          {kebabReviews.length === 0 ? (
+            <p>Aucun avis pour le moment. Sois le premier à commenter !</p>
+          ) : (
+            <div className="kebab-list">
+              {kebabReviews.map(rev => (
+                <article className="kebab-card" key={rev.review_id}>
+                  <strong>
+                    👤 {rev.pseudo} — {rev.avg_score}/10
+                  </strong>
+                  <p style={{ opacity: 0.7, fontSize: '0.85rem' }}>
+                    {new Date(rev.created_at).toLocaleDateString('fr-FR')}
+                  </p>
+                  {rev.comment && <p>« {rev.comment} »</p>}
+                </article>
+              ))}
+            </div>
+          )}
 
           <button onClick={() => setPage('ranking')}>
             ← Retour au classement
@@ -391,6 +436,14 @@ function App() {
               </select>
             </label>
           ))}
+
+          <textarea
+            placeholder="Ton commentaire (facultatif) : viande, accueil, sauce..."
+            value={comment}
+            onChange={e => setComment(e.target.value)}
+            rows={4}
+            style={{ width: '100%', padding: '10px', borderRadius: '8px' }}
+          />
 
           <h3>Note finale : {average(ratings).toFixed(1)}/10</h3>
 
