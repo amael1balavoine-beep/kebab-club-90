@@ -20,6 +20,15 @@ type ReviewItem = {
   scores?: number[]
 }
 
+type SuggestionItem = {
+  id: string
+  name: string
+  city: string
+  description: string | null
+  suggested_by: string
+  created_at: string
+}
+
 const criteria = [
   'Qualité de la viande',
   'Qualité du pain',
@@ -37,6 +46,10 @@ function App() {
   const [member, setMember] = useState(() => localStorage.getItem('kebab90_member_pseudo') || '')
   const [memberId, setMemberId] = useState(() => localStorage.getItem('kebab90_member_id') || '')
   const [kebabs, setKebabs] = useState<Kebab[]>([])
+  const [suggestions, setSuggestions] = useState<SuggestionItem[]>([])
+  const [sugName, setSugName] = useState('')
+  const [sugCity, setSugCity] = useState('')
+  const [sugDesc, setSugDesc] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [selected, setSelected] = useState<Kebab | null>(null)
@@ -83,6 +96,17 @@ function App() {
       bestScore: kebabRatings[bestIndex].toFixed(1),
       worstLabel: criteria[worstIndex],
       worstScore: kebabRatings[worstIndex].toFixed(1),
+    }
+  }
+
+  const loadSuggestions = async () => {
+    if (!supabase) return
+    const { data, error } = await supabase
+      .from('kebab_suggestions')
+      .select('*')
+      .order('created_at', { ascending: false })
+    if (!error && data) {
+      setSuggestions(data as SuggestionItem[])
     }
   }
 
@@ -165,6 +189,7 @@ function App() {
 
   useEffect(() => {
     loadKebabs()
+    loadSuggestions()
   }, [])
 
   const sortedKebabs = [...kebabs].sort(
@@ -224,6 +249,51 @@ function App() {
     setCode('')
     setNotice('Tu as bien été déconnecté.')
     setPage('home')
+  }
+
+  const submitSuggestion = async () => {
+    if (!supabase) return
+    if (!member) {
+      setNotice('Connecte-toi pour proposer un établissement.')
+      setPage('login')
+      return
+    }
+    if (!sugName.trim() || !sugCity.trim()) {
+      setNotice('Indique au moins le nom du kebab et la ville.')
+      return
+    }
+
+    setSaving(true)
+    const { error } = await supabase.from('kebab_suggestions').insert({
+      name: sugName.trim(),
+      city: sugCity.trim(),
+      description: sugDesc.trim() || null,
+      suggested_by: member,
+    })
+
+    if (error) {
+      setNotice(`Erreur : ${error.message}`)
+      setSaving(false)
+      return
+    }
+
+    setSugName('')
+    setSugCity('')
+    setSugDesc('')
+    await loadSuggestions()
+    setNotice('Merci ! Ta suggestion est maintenant visible par tout le club 💡')
+    setSaving(false)
+  }
+
+  const deleteSuggestion = async (id: string) => {
+    if (!supabase) return
+    const { error } = await supabase.from('kebab_suggestions').delete().eq('id', id)
+    if (error) {
+      setNotice(`Erreur lors de la suppression : ${error.message}`)
+      return
+    }
+    await loadSuggestions()
+    setNotice('Suggestion supprimée.')
   }
 
   const openRatingForm = async (existingReview?: ReviewItem) => {
@@ -314,6 +384,9 @@ function App() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button onClick={() => setPage('home')}>🏠 Accueil</button>
+          <button onClick={() => setPage('suggestions')}>
+            💡 Suggestions ({suggestions.length})
+          </button>
           {member ? (
             <>
               <span>
@@ -416,6 +489,71 @@ function App() {
           </button>
 
           <button onClick={() => setPage('home')}>Retour</button>
+        </section>
+      )}
+
+      {page === 'suggestions' && (
+        <section className="ranking-section">
+          <p className="tag">BOÎTE À IDÉES DU 90</p>
+          <h2>💡 Suggestions d'établissements</h2>
+          <p>Un kebab manque à l'appel ? Propose-le ici pour tout le club !</p>
+
+          <div className="login" style={{ marginBottom: '24px' }}>
+            <input
+              placeholder="Nom du kebab (ex: Le Sultan)"
+              value={sugName}
+              onChange={e => setSugName(e.target.value)}
+            />
+            <input
+              placeholder="Ville (ex: Offemont, Valdoie, Belfort...)"
+              value={sugCity}
+              onChange={e => setSugCity(e.target.value)}
+            />
+            <textarea
+              placeholder="Adresse ou petite description (facultatif)"
+              value={sugDesc}
+              onChange={e => setSugDesc(e.target.value)}
+              rows={3}
+              style={{ width: '100%', padding: '10px', borderRadius: '8px' }}
+            />
+            <button className="orange" onClick={submitSuggestion} disabled={saving}>
+              {saving ? 'ENVOI...' : 'PROPOSER CET ÉTABLISSEMENT'}
+            </button>
+          </div>
+
+          <h3>Propositions de la communauté ({suggestions.length})</h3>
+          {suggestions.length === 0 ? (
+            <p>Aucune suggestion pour le moment. Sois le premier à proposer un kebab !</p>
+          ) : (
+            <div className="kebab-list">
+              {suggestions.map(sug => {
+                const isAuthor =
+                  member &&
+                  sug.suggested_by.trim().toLowerCase() === member.trim().toLowerCase()
+                return (
+                  <article className="kebab-card" key={sug.id}>
+                    <h3>{sug.name}</h3>
+                    <p>📍 {sug.city}</p>
+                    {sug.description && <p>{sug.description}</p>}
+                    <p style={{ opacity: 0.7, fontSize: '0.85rem' }}>
+                      Proposé par 👤 {sug.suggested_by} le{' '}
+                      {new Date(sug.created_at).toLocaleDateString('fr-FR')}
+                    </p>
+                    {(isAuthor || isAdmin) && (
+                      <button
+                        onClick={() => deleteSuggestion(sug.id)}
+                        style={{ marginTop: '8px', background: '#c0392b', color: 'white' }}
+                      >
+                        🗑️ Supprimer
+                      </button>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          )}
+
+          <button onClick={() => setPage('home')}>← Accueil</button>
         </section>
       )}
 
@@ -550,108 +688,3 @@ function App() {
             className="orange"
             onClick={() => openRatingForm()}
           >
-            NOTER CET ÉTABLISSEMENT
-          </button>
-
-          <h3>Avis des membres ({kebabReviews.length})</h3>
-          {kebabReviews.length === 0 ? (
-            <p>Aucun avis pour le moment. Sois le premier à commenter !</p>
-          ) : (
-            <div className="kebab-list">
-              {kebabReviews.map(rev => {
-                const isAuthor =
-                  member &&
-                  rev.pseudo.trim().toLowerCase() === member.trim().toLowerCase()
-                return (
-                  <article className="kebab-card" key={rev.review_id}>
-                    <strong>
-                      👤 {rev.pseudo} — {rev.avg_score}/10
-                    </strong>
-                    <p style={{ opacity: 0.7, fontSize: '0.85rem' }}>
-                      {new Date(rev.created_at).toLocaleDateString('fr-FR')}
-                    </p>
-                    {rev.comment && <p>« {rev.comment} »</p>}
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
-                      {isAuthor && (
-                        <button
-                          onClick={() => openRatingForm(rev)}
-                          style={{ background: '#e67e22', color: 'white' }}
-                        >
-                          ✏️ Modifier mon avis
-                        </button>
-                      )}
-                      {(isAuthor || isAdmin) && (
-                        <button
-                          onClick={() => deleteReview(rev.review_id)}
-                          style={{ background: '#c0392b', color: 'white' }}
-                        >
-                          {isAdmin && !isAuthor
-                            ? '🗑️ Supprimer (Admin)'
-                            : '🗑️ Supprimer mon avis'}
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          )}
-
-          <button onClick={() => setPage('ranking')}>
-            ← Retour au classement
-          </button>
-        </section>
-      )}
-
-      {page === 'rate' && selected && (
-        <section className="login">
-          <h2>Donner ou modifier une note 🌯</h2>
-          <p>{selected.name}</p>
-
-          {criteria.map((criterion, index) => (
-            <label key={criterion}>
-              {criterion}
-              <select
-                value={ratings[index]}
-                onChange={e => {
-                  const updated = [...ratings]
-                  updated[index] = Number(e.target.value)
-                  setRatings(updated)
-                }}
-              >
-                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(value => (
-                  <option value={value} key={value}>
-                    {value}/10
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-
-          <textarea
-            placeholder="Ton commentaire (facultatif) : viande, accueil, sauce..."
-            value={comment}
-            onChange={e => setComment(e.target.value)}
-            rows={4}
-            style={{ width: '100%', padding: '10px', borderRadius: '8px' }}
-          />
-
-          <h3>Note finale : {average(ratings).toFixed(1)}/10</h3>
-
-          <button className="orange" onClick={submitRating} disabled={saving}>
-            {saving ? 'ENREGISTREMENT...' : 'ENREGISTRER MA NOTE'}
-          </button>
-          <button onClick={() => setPage('detail')} disabled={saving}>
-            Annuler
-          </button>
-        </section>
-      )}
-
-      <footer>
-        © 2026 KEBAB CLUB 90 — FONDÉ PAR AMA 👑
-      </footer>
-    </main>
-  )
-}
-
-export default App
