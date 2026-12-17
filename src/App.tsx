@@ -1,13 +1,14 @@
-
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
+import { supabase } from './supabase'
 
 type Kebab = {
-  id: number
+  id: string
   name: string
   city: string
   description: string
   ratings: number[]
+  reviewCount: number
 }
 
 const criteria = [
@@ -26,6 +27,7 @@ function App() {
   const [code, setCode] = useState('')
   const [member, setMember] = useState('')
   const [kebabs, setKebabs] = useState<Kebab[]>([])
+  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Kebab | null>(null)
   const [ratings, setRatings] = useState<number[]>(Array(7).fill(5))
   const [search, setSearch] = useState('')
@@ -35,6 +37,63 @@ function App() {
     values.length
       ? values.reduce((a, b) => a + b, 0) / values.length
       : 0
+
+  useEffect(() => {
+    const loadKebabs = async () => {
+      setLoading(true)
+
+      const { data: kebabsData, error: kebabsError } = await supabase
+        .from('kebabs')
+        .select('id, name, city, description')
+        .eq('is_active', true)
+        .order('name', { ascending: true })
+
+      if (kebabsError) {
+        setNotice('Erreur de connexion à la base de données.')
+        setLoading(false)
+        return
+      }
+
+      const { data: reviewsData } = await supabase
+        .from('reviews')
+        .select('id, kebab_id, ratings(criterion_id, score)')
+        .eq('status', 'published')
+
+      const formatted: Kebab[] = (kebabsData ?? []).map(k => {
+        const kebabReviews = (reviewsData ?? []).filter(
+          r => r.kebab_id === k.id
+        )
+
+        const avgByCriterion = Array.from({ length: 7 }, (_, i) => {
+          const criterionId = i + 1
+          const scores = kebabReviews
+            .flatMap((r: any) => r.ratings ?? [])
+            .filter((rt: any) => rt.criterion_id === criterionId)
+            .map((rt: any) => Number(rt.score))
+
+          return scores.length ? average(scores) : null
+        })
+
+        const hasRatings = avgByCriterion.some(v => v !== null)
+
+        return {
+          id: k.id,
+          name: k.name,
+          city: k.city,
+          description: k.description || 'Découvrez cet établissement.',
+          ratings: hasRatings
+            ? avgByCriterion.map(v => v ?? 0)
+            : [],
+          reviewCount: kebabReviews.length,
+        }
+      })
+
+      setKebabs(formatted)
+      setLoading(false)
+    }
+
+    loadKebabs()
+  }, [])
 
   const sortedKebabs = [...kebabs].sort(
     (a, b) => average(b.ratings) - average(a.ratings)
@@ -57,7 +116,7 @@ function App() {
     setKebabs(previous =>
       previous.map(kebab =>
         kebab.id === selected.id
-          ? { ...kebab, ratings: ratings }
+          ? { ...kebab, ratings }
           : kebab
       )
     )
@@ -68,21 +127,6 @@ function App() {
       ...selected,
       ratings,
     })
-  }
-
-  const addKebab = (name: string, city: string) => {
-    if (!name.trim() || !city.trim()) return
-
-    const newKebab: Kebab = {
-      id: Date.now(),
-      name: name.trim(),
-      city: city.trim(),
-      description: 'Découvrez cet établissement.',
-      ratings: [],
-    }
-
-    setKebabs(previous => [...previous, newKebab])
-    setNotice('Établissement ajouté.')
   }
 
   return (
@@ -204,7 +248,11 @@ function App() {
             onChange={e => setSearch(e.target.value)}
           />
 
-          {sortedKebabs.filter(k =>
+          {loading ? (
+            <div className="empty">
+              <p>Chargement du classement...</p>
+            </div>
+          ) : sortedKebabs.filter(k =>
             `${k.name} ${k.city}`.toLowerCase().includes(search.toLowerCase())
           ).length === 0 ? (
             <div className="empty">
@@ -264,8 +312,7 @@ function App() {
           <h3>Les 7 critères</h3>
           {criteria.map((criterion, index) => (
             <p key={criterion}>
-              {criterion} : {selected.ratings[index] ?? 'Non noté'}
-              {selected.ratings.length ? '/10' : ''}
+              {criterion} : {selected.ratings.length ? `${selected.ratings[index].toFixed(1)}/10` : 'Non noté'}
             </p>
           ))}
 
